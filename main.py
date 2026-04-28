@@ -11,7 +11,10 @@ import os
 # 添加当前目录到Python路径
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PyQt5.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QMessageBox
+from PyQt5.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, 
+    QTabWidget, QMessageBox, QLabel, QSplitter
+)
 from PyQt5.QtCore import Qt, QDateTime
 from PyQt5.QtGui import QFont, QColor, QPalette, QIcon
 
@@ -19,12 +22,24 @@ from PyQt5.QtGui import QFont, QColor, QPalette, QIcon
 from config import AppConfig, ThemeManager
 from database import DatabaseManager, init_database
 from models import Account, Transaction, Budget, Category
+
+# 基础模块
 from modules.account_manager import AccountManagerWidget
 from modules.transaction_manager import TransactionManagerWidget
 from modules.budget_manager import BudgetManagerWidget
 from modules.analytics import AnalyticsWidget
 from modules.family_collaboration import FamilyCollaborationWidget
 from modules.settings import SettingsWidget
+
+# 新增模块
+from modules.transfer_manager import TransferManagerWidget
+from modules.advanced_budget import AdvancedBudgetWidget
+from modules.security_module import SecurityModuleWidget
+from modules.advanced_anomaly import AdvancedAnomalyWidget
+from modules.tax_manager import TaxManagerWidget
+from modules.travel_manager import TravelManagerWidget
+from modules.aa_split_manager import AASplitManagerWidget
+from modules.data_migration import DataMigrationWidget
 
 
 class PersonalFinanceAssistant(QMainWindow):
@@ -76,29 +91,142 @@ class PersonalFinanceAssistant(QMainWindow):
     
     def init_tabs(self):
         """初始化各个功能标签页"""
-        # 1. 账户管理
+        
+        self.tabs.setTabPosition(QTabWidget.North)
+        self.tabs.setUsesScrollButtons(True)
+        
+        tab_groups = {
+            "日常管理": [
+                ("账户管理", self._create_account_tab),
+                ("交易记录", self._create_transaction_tab),
+                ("转账管理", self._create_transfer_tab),
+            ],
+            "预算规划": [
+                ("预算管理", self._create_budget_tab),
+                ("高级预算", self._create_advanced_budget_tab),
+            ],
+            "数据分析": [
+                ("数据分析", self._create_analytics_tab),
+                ("异常检测", self._create_anomaly_tab),
+            ],
+            "场景功能": [
+                ("家庭协作", self._create_family_tab),
+                ("差旅整合", self._create_travel_tab),
+                ("AA分摊", self._create_aa_split_tab),
+            ],
+            "税务安全": [
+                ("税务合规", self._create_tax_tab),
+                ("安全管理", self._create_security_tab),
+            ],
+            "系统工具": [
+                ("数据迁移", self._create_migration_tab),
+                ("设置", self._create_settings_tab),
+            ]
+        }
+        
+        for group_name, tabs in tab_groups.items():
+            for tab_name, creator_func in tabs:
+                try:
+                    widget = creator_func()
+                    if widget:
+                        self.tabs.addTab(widget, tab_name)
+                except Exception as e:
+                    print(f"警告: 无法加载模块 '{tab_name}': {e}")
+                    error_widget = self._create_error_widget(tab_name, str(e))
+                    self.tabs.addTab(error_widget, tab_name)
+    
+    def _create_account_tab(self):
+        """创建账户管理标签页"""
         self.account_manager = AccountManagerWidget(self.db_manager)
-        self.tabs.addTab(self.account_manager, "账户管理")
-        
-        # 2. 交易记录
+        return self.account_manager
+    
+    def _create_transaction_tab(self):
+        """创建交易记录标签页"""
         self.transaction_manager = TransactionManagerWidget(self.db_manager)
-        self.tabs.addTab(self.transaction_manager, "交易记录")
-        
-        # 3. 预算管理
+        return self.transaction_manager
+    
+    def _create_transfer_tab(self):
+        """创建转账管理标签页"""
+        self.transfer_manager = TransferManagerWidget(self.db_manager)
+        return self.transfer_manager
+    
+    def _create_budget_tab(self):
+        """创建预算管理标签页"""
         self.budget_manager = BudgetManagerWidget(self.db_manager)
-        self.tabs.addTab(self.budget_manager, "预算管理")
-        
-        # 4. 数据分析
+        return self.budget_manager
+    
+    def _create_advanced_budget_tab(self):
+        """创建高级预算标签页"""
+        self.advanced_budget = AdvancedBudgetWidget(self.db_manager)
+        return self.advanced_budget
+    
+    def _create_analytics_tab(self):
+        """创建数据分析标签页"""
         self.analytics = AnalyticsWidget(self.db_manager)
-        self.tabs.addTab(self.analytics, "数据分析")
-        
-        # 5. 家庭协作
+        return self.analytics
+    
+    def _create_anomaly_tab(self):
+        """创建异常检测标签页"""
+        self.advanced_anomaly = AdvancedAnomalyWidget(self.db_manager)
+        return self.advanced_anomaly
+    
+    def _create_family_tab(self):
+        """创建家庭协作标签页"""
         self.family_collab = FamilyCollaborationWidget(self.db_manager)
-        self.tabs.addTab(self.family_collab, "家庭协作")
-        
-        # 6. 设置
+        return self.family_collab
+    
+    def _create_travel_tab(self):
+        """创建差旅整合标签页"""
+        self.travel_manager = TravelManagerWidget(self.db_manager)
+        return self.travel_manager
+    
+    def _create_aa_split_tab(self):
+        """创建AA分摊标签页"""
+        self.aa_split_manager = AASplitManagerWidget(self.db_manager)
+        return self.aa_split_manager
+    
+    def _create_tax_tab(self):
+        """创建税务合规标签页"""
+        self.tax_manager = TaxManagerWidget(self.db_manager)
+        return self.tax_manager
+    
+    def _create_security_tab(self):
+        """创建安全管理标签页"""
+        self.security_module = SecurityModuleWidget(self.db_manager)
+        return self.security_module
+    
+    def _create_migration_tab(self):
+        """创建数据迁移标签页"""
+        self.data_migration = DataMigrationWidget(self.db_manager)
+        return self.data_migration
+    
+    def _create_settings_tab(self):
+        """创建设置标签页"""
         self.settings = SettingsWidget(self.config, self.theme_manager)
-        self.tabs.addTab(self.settings, "设置")
+        return self.settings
+    
+    def _create_error_widget(self, module_name, error_message):
+        """创建错误显示部件"""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setAlignment(Qt.AlignCenter)
+        
+        title_label = QLabel(f"模块加载失败: {module_name}")
+        title_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #F44336;")
+        layout.addWidget(title_label)
+        
+        error_label = QLabel(f"错误信息: {error_message}")
+        error_label.setStyleSheet("color: #666666;")
+        error_label.setWordWrap(True)
+        layout.addWidget(error_label)
+        
+        hint_label = QLabel("请检查相关模块文件是否存在且语法正确。")
+        hint_label.setStyleSheet("color: #999999; margin-top: 20px;")
+        layout.addWidget(hint_label)
+        
+        layout.addStretch()
+        
+        return widget
     
     def connect_signals(self):
         """连接信号和槽"""

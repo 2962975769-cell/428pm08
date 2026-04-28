@@ -188,6 +188,462 @@ class DatabaseManager:
             )
         ''')
         
+        # ==================== 新增表 - 转账管理 ====================
+        
+        # 转账记录表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transfers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                from_account_id INTEGER NOT NULL,
+                to_account_id INTEGER NOT NULL,
+                from_amount REAL NOT NULL,
+                to_amount REAL NOT NULL,
+                from_currency TEXT DEFAULT 'CNY',
+                to_currency TEXT DEFAULT 'CNY',
+                exchange_rate REAL DEFAULT 1.0,
+                fee REAL DEFAULT 0.0,
+                description TEXT,
+                status TEXT DEFAULT 'completed',  -- 'pending', 'completed', 'cancelled', 'failed'
+                transaction_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT,
+                FOREIGN KEY (from_account_id) REFERENCES accounts (id),
+                FOREIGN KEY (to_account_id) REFERENCES accounts (id)
+            )
+        ''')
+        
+        # 汇率表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS exchange_rates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                from_currency TEXT NOT NULL,
+                to_currency TEXT NOT NULL,
+                rate REAL NOT NULL,
+                source TEXT DEFAULT 'manual',  -- 'manual', 'api', 'user'
+                effective_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                expires_at TIMESTAMP,
+                is_live INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        # 投资账户表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS investment_accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id INTEGER NOT NULL,
+                investment_type TEXT DEFAULT 'stock',  -- 'stock', 'fund', 'bond', 'deposit', 'other'
+                symbol TEXT,
+                name TEXT NOT NULL,
+                quantity REAL DEFAULT 0.0,
+                average_cost REAL DEFAULT 0.0,
+                current_price REAL DEFAULT 0.0,
+                currency TEXT DEFAULT 'CNY',
+                total_cost REAL DEFAULT 0.0,
+                current_value REAL DEFAULT 0.0,
+                unrealized_profit REAL DEFAULT 0.0,
+                realized_profit REAL DEFAULT 0.0,
+                purchase_date TIMESTAMP,
+                last_update TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                is_active INTEGER DEFAULT 1,
+                notes TEXT,
+                FOREIGN KEY (account_id) REFERENCES accounts (id)
+            )
+        ''')
+        
+        # 投资交易表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS investment_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                investment_account_id INTEGER NOT NULL,
+                action TEXT DEFAULT 'buy',  -- 'buy', 'sell', 'dividend', 'interest'
+                quantity REAL NOT NULL,
+                price REAL NOT NULL,
+                amount REAL NOT NULL,
+                fee REAL DEFAULT 0.0,
+                tax REAL DEFAULT 0.0,
+                total_amount REAL NOT NULL,
+                currency TEXT DEFAULT 'CNY',
+                transaction_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                settlement_date TIMESTAMP,
+                description TEXT,
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (investment_account_id) REFERENCES investment_accounts (id)
+            )
+        ''')
+        
+        # ==================== 新增表 - 预算管理 ====================
+        
+        # 预算分配表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS budget_allocations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                budget_id INTEGER NOT NULL,
+                source_category_id INTEGER,
+                target_category_id INTEGER,
+                amount REAL NOT NULL,
+                reason TEXT,
+                allocation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                is_rollover INTEGER DEFAULT 0,
+                FOREIGN KEY (budget_id) REFERENCES budgets (id),
+                FOREIGN KEY (source_category_id) REFERENCES categories (id),
+                FOREIGN KEY (target_category_id) REFERENCES categories (id)
+            )
+        ''')
+        
+        # 预算调整表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS budget_adjustments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                budget_id INTEGER NOT NULL,
+                original_amount REAL NOT NULL,
+                new_amount REAL NOT NULL,
+                adjustment_amount REAL NOT NULL,
+                reason TEXT NOT NULL,
+                adjustment_type TEXT DEFAULT 'manual',  -- 'manual', 'auto', 'rollover'
+                adjustment_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (budget_id) REFERENCES budgets (id)
+            )
+        ''')
+        
+        # ==================== 新增表 - 安全模块 ====================
+        
+        # 密钥恢复问题表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS key_recovery_questions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                question TEXT NOT NULL,
+                answer_hash TEXT NOT NULL,
+                question_order INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_verified_at TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+        
+        # 恢复码表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS recovery_codes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                code_hash TEXT NOT NULL,
+                code_index INTEGER NOT NULL,
+                is_used INTEGER DEFAULT 0,
+                used_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+        
+        # 密钥恢复日志表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS key_recovery_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                method TEXT DEFAULT 'security_question',  -- 'security_question', 'email', 'phone', 'recovery_code'
+                success INTEGER DEFAULT 0,
+                ip_address TEXT,
+                device_info TEXT,
+                attempt_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+        
+        # 同步冲突表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS sync_conflicts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conflict_type TEXT DEFAULT 'update_update',  -- 'update_update', 'update_delete', 'local_newer', 'cloud_newer'
+                entity_type TEXT NOT NULL,  -- 'transaction', 'account', 'budget', 'category'
+                local_entity_id INTEGER,
+                cloud_entity_id TEXT,
+                local_data TEXT,  -- JSON格式
+                cloud_data TEXT,  -- JSON格式
+                local_modified_at TIMESTAMP,
+                cloud_modified_at TIMESTAMP,
+                resolution TEXT,  -- 'keep_local', 'keep_cloud', 'keep_both', 'manual'
+                resolved_at TIMESTAMP,
+                resolved_by INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT,
+                FOREIGN KEY (resolved_by) REFERENCES users (id)
+            )
+        ''')
+        
+        # 同步日志表（详细）
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS sync_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sync_direction TEXT DEFAULT 'local_to_cloud',  -- 'local_to_cloud', 'cloud_to_local'
+                entity_type TEXT NOT NULL,
+                entity_id INTEGER,
+                operation TEXT NOT NULL,  -- 'create', 'update', 'delete'
+                sync_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                success INTEGER DEFAULT 1,
+                error_message TEXT,
+                cloud_sync_id TEXT
+            )
+        ''')
+        
+        # ==================== 新增表 - 异常检测 ====================
+        
+        # 异常检测规则表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS anomaly_detection_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                rule_type TEXT NOT NULL,  -- 'large_amount', 'unusual_time', 'unusual_category', 'frequent_transactions', 'deviation_from_pattern'
+                category_id INTEGER,
+                account_id INTEGER,
+                threshold_type TEXT DEFAULT 'static',  -- 'static', 'dynamic'
+                static_threshold REAL,
+                standard_deviations REAL DEFAULT 3.0,
+                percentage_of_average REAL DEFAULT 3.0,
+                time_window_days INTEGER DEFAULT 30,
+                min_samples INTEGER DEFAULT 5,
+                min_amount REAL DEFAULT 0.0,
+                max_amount REAL,
+                start_hour INTEGER,
+                end_hour INTEGER,
+                is_active INTEGER DEFAULT 1,
+                priority INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                description TEXT,
+                FOREIGN KEY (category_id) REFERENCES categories (id),
+                FOREIGN KEY (account_id) REFERENCES accounts (id)
+            )
+        ''')
+        
+        # 异常事件表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS anomaly_incidents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transaction_id INTEGER NOT NULL,
+                rule_id INTEGER,
+                anomaly_type TEXT NOT NULL,
+                severity TEXT DEFAULT 'medium',  -- 'low', 'medium', 'high', 'critical'
+                confidence REAL DEFAULT 0.0,
+                detected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                is_reviewed INTEGER DEFAULT 0,
+                reviewed_by INTEGER,
+                reviewed_at TIMESTAMP,
+                is_false_positive INTEGER DEFAULT 0,
+                notes TEXT,
+                FOREIGN KEY (transaction_id) REFERENCES transactions (id),
+                FOREIGN KEY (rule_id) REFERENCES anomaly_detection_rules (id),
+                FOREIGN KEY (reviewed_by) REFERENCES users (id)
+            )
+        ''')
+        
+        # ==================== 新增表 - 税务合规 ====================
+        
+        # 税务记录表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS tax_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transaction_id INTEGER,
+                tax_category TEXT DEFAULT 'other',  -- 'income_tax', 'vat', 'consumption_tax', 'personal_tax', 'other'
+                tax_amount REAL NOT NULL,
+                tax_rate REAL DEFAULT 0.0,
+                taxable_amount REAL NOT NULL,
+                currency TEXT DEFAULT 'CNY',
+                tax_date TIMESTAMP,
+                filing_date TIMESTAMP,
+                tax_authority TEXT,
+                tax_reference TEXT,
+                is_deductible INTEGER DEFAULT 0,
+                deduction_category TEXT,
+                status TEXT DEFAULT 'pending',  -- 'pending', 'filed', 'paid', 'refunded'
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (transaction_id) REFERENCES transactions (id)
+            )
+        ''')
+        
+        # ==================== 新增表 - 差旅整合 ====================
+        
+        # 差旅记录表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS trip_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                purpose TEXT,
+                destination TEXT,
+                status TEXT DEFAULT 'planning',  -- 'planning', 'in_progress', 'completed', 'cancelled'
+                start_date TIMESTAMP,
+                end_date TIMESTAMP,
+                budget_amount REAL DEFAULT 0.0,
+                actual_amount REAL DEFAULT 0.0,
+                currency TEXT DEFAULT 'CNY',
+                advance_amount REAL DEFAULT 0.0,
+                reimbursement_status TEXT DEFAULT 'pending',  -- 'pending', 'submitted', 'approved', 'paid'
+                reimbursement_amount REAL DEFAULT 0.0,
+                reimbursed_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT
+            )
+        ''')
+        
+        # 差旅费用表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS trip_expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                trip_id INTEGER NOT NULL,
+                transaction_id INTEGER,
+                expense_type TEXT NOT NULL,  -- 'transport', 'accommodation', 'meal', 'entertainment', 'other'
+                amount REAL NOT NULL,
+                currency TEXT DEFAULT 'CNY',
+                expense_date TIMESTAMP,
+                description TEXT,
+                merchant TEXT,
+                location TEXT,
+                is_reimbursable INTEGER DEFAULT 1,
+                receipt_path TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (trip_id) REFERENCES trip_records (id),
+                FOREIGN KEY (transaction_id) REFERENCES transactions (id)
+            )
+        ''')
+        
+        # ==================== 新增表 - AA分摊 ====================
+        
+        # AA分摊记录表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS aa_splits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                total_amount REAL NOT NULL,
+                currency TEXT DEFAULT 'CNY',
+                split_type TEXT DEFAULT 'equal',  -- 'equal', 'percentage', 'custom', 'weighted'
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                settled_at TIMESTAMP,
+                is_settled INTEGER DEFAULT 0,
+                payer_id INTEGER,
+                notes TEXT,
+                FOREIGN KEY (payer_id) REFERENCES users (id)
+            )
+        ''')
+        
+        # AA分摊参与者表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS aa_split_participants (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                split_id INTEGER NOT NULL,
+                user_id INTEGER,
+                participant_name TEXT NOT NULL,
+                amount REAL NOT NULL,
+                percentage REAL DEFAULT 0.0,
+                weight REAL DEFAULT 1.0,
+                is_payer INTEGER DEFAULT 0,
+                paid_amount REAL DEFAULT 0.0,
+                owes_amount REAL DEFAULT 0.0,
+                is_settled INTEGER DEFAULT 0,
+                settled_at TIMESTAMP,
+                notes TEXT,
+                FOREIGN KEY (split_id) REFERENCES aa_splits (id),
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+        
+        # ==================== 新增表 - AI功能 ====================
+        
+        # 消费预测表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS consumption_predictions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                prediction_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                target_month INTEGER NOT NULL,
+                target_year INTEGER NOT NULL,
+                category_id INTEGER,
+                predicted_amount REAL NOT NULL,
+                lower_bound REAL NOT NULL,
+                upper_bound REAL NOT NULL,
+                confidence REAL DEFAULT 0.0,
+                model_version TEXT DEFAULT '1.0',
+                training_data_points INTEGER DEFAULT 0,
+                historical_average REAL DEFAULT 0.0,
+                historical_trend REAL DEFAULT 0.0,
+                seasonal_factor REAL DEFAULT 1.0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (category_id) REFERENCES categories (id)
+            )
+        ''')
+        
+        # 个性化建议表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS personalized_suggestions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                suggestion_type TEXT NOT NULL,  -- 'budget_optimization', 'saving_tip', 'investment_suggestion', 'expense_reduction'
+                category_id INTEGER,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                priority INTEGER DEFAULT 1,
+                confidence REAL DEFAULT 0.0,
+                suggested_action TEXT,
+                estimated_impact REAL DEFAULT 0.0,
+                impact_unit TEXT DEFAULT 'CNY',
+                is_read INTEGER DEFAULT 0,
+                is_dismissed INTEGER DEFAULT 0,
+                is_applied INTEGER DEFAULT 0,
+                applied_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                valid_until TIMESTAMP,
+                metadata TEXT,  -- JSON格式存储额外数据
+                FOREIGN KEY (category_id) REFERENCES categories (id)
+            )
+        ''')
+        
+        # ==================== 新增表 - 数据迁移 ====================
+        
+        # 数据迁移日志表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS data_migration_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                migration_type TEXT NOT NULL,  -- 'import', 'export', 'upgrade', 'backup', 'restore'
+                source_version TEXT,
+                target_version TEXT,
+                start_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                end_time TIMESTAMP,
+                status TEXT DEFAULT 'running',  -- 'running', 'completed', 'failed', 'rollback'
+                records_processed INTEGER DEFAULT 0,
+                records_total INTEGER DEFAULT 0,
+                errors INTEGER DEFAULT 0,
+                error_details TEXT,
+                backup_path TEXT,
+                rollback_available INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT
+            )
+        ''')
+        
+        # ==================== 新增表 - 用户偏好（无障碍设计） ====================
+        
+        # 用户偏好表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                preference_key TEXT NOT NULL,
+                preference_value TEXT NOT NULL,
+                preference_type TEXT DEFAULT 'string',  -- 'string', 'integer', 'boolean', 'float', 'json'
+                category TEXT DEFAULT 'general',  -- 'general', 'accessibility', 'theme', 'notification', 'security'
+                description TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (id),
+                UNIQUE(user_id, preference_key)
+            )
+        ''')
+        
         # 插入默认分类
         self._insert_default_categories(cursor)
         
@@ -234,8 +690,480 @@ class DatabaseManager:
     
     def _migrate_database(self):
         """迁移数据库（如果需要）"""
-        # 这里可以添加数据库迁移逻辑
-        pass
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # 获取所有表名
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        tables = [row[0] for row in cursor.fetchall()]
+        
+        # 需要迁移的表列表
+        new_tables = [
+            'transfers', 'exchange_rates', 'investment_accounts', 'investment_transactions',
+            'budget_allocations', 'budget_adjustments',
+            'key_recovery_questions', 'recovery_codes', 'key_recovery_logs',
+            'sync_conflicts', 'sync_logs',
+            'anomaly_detection_rules', 'anomaly_incidents',
+            'tax_records',
+            'trip_records', 'trip_expenses',
+            'aa_splits', 'aa_split_participants',
+            'consumption_predictions', 'personalized_suggestions',
+            'data_migration_logs', 'user_preferences'
+        ]
+        
+        # 检查并创建缺失的表
+        tables_to_create = set(new_tables) - set(tables)
+        
+        if tables_to_create:
+            # 创建转账相关表
+            if 'transfers' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS transfers (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        from_account_id INTEGER NOT NULL,
+                        to_account_id INTEGER NOT NULL,
+                        from_amount REAL NOT NULL,
+                        to_amount REAL NOT NULL,
+                        from_currency TEXT DEFAULT 'CNY',
+                        to_currency TEXT DEFAULT 'CNY',
+                        exchange_rate REAL DEFAULT 1.0,
+                        fee REAL DEFAULT 0.0,
+                        description TEXT,
+                        status TEXT DEFAULT 'completed',
+                        transaction_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        notes TEXT,
+                        FOREIGN KEY (from_account_id) REFERENCES accounts (id),
+                        FOREIGN KEY (to_account_id) REFERENCES accounts (id)
+                    )
+                ''')
+            
+            if 'exchange_rates' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS exchange_rates (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        from_currency TEXT NOT NULL,
+                        to_currency TEXT NOT NULL,
+                        rate REAL NOT NULL,
+                        source TEXT DEFAULT 'manual',
+                        effective_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        expires_at TIMESTAMP,
+                        is_live INTEGER DEFAULT 0,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                ''')
+            
+            if 'investment_accounts' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS investment_accounts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        account_id INTEGER NOT NULL,
+                        investment_type TEXT DEFAULT 'stock',
+                        symbol TEXT,
+                        name TEXT NOT NULL,
+                        quantity REAL DEFAULT 0.0,
+                        average_cost REAL DEFAULT 0.0,
+                        current_price REAL DEFAULT 0.0,
+                        currency TEXT DEFAULT 'CNY',
+                        total_cost REAL DEFAULT 0.0,
+                        current_value REAL DEFAULT 0.0,
+                        unrealized_profit REAL DEFAULT 0.0,
+                        realized_profit REAL DEFAULT 0.0,
+                        purchase_date TIMESTAMP,
+                        last_update TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        is_active INTEGER DEFAULT 1,
+                        notes TEXT,
+                        FOREIGN KEY (account_id) REFERENCES accounts (id)
+                    )
+                ''')
+            
+            if 'investment_transactions' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS investment_transactions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        investment_account_id INTEGER NOT NULL,
+                        action TEXT DEFAULT 'buy',
+                        quantity REAL NOT NULL,
+                        price REAL NOT NULL,
+                        amount REAL NOT NULL,
+                        fee REAL DEFAULT 0.0,
+                        tax REAL DEFAULT 0.0,
+                        total_amount REAL NOT NULL,
+                        currency TEXT DEFAULT 'CNY',
+                        transaction_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        settlement_date TIMESTAMP,
+                        description TEXT,
+                        notes TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (investment_account_id) REFERENCES investment_accounts (id)
+                    )
+                ''')
+            
+            # 预算相关表
+            if 'budget_allocations' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS budget_allocations (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        budget_id INTEGER NOT NULL,
+                        source_category_id INTEGER,
+                        target_category_id INTEGER,
+                        amount REAL NOT NULL,
+                        reason TEXT,
+                        allocation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        is_rollover INTEGER DEFAULT 0,
+                        FOREIGN KEY (budget_id) REFERENCES budgets (id),
+                        FOREIGN KEY (source_category_id) REFERENCES categories (id),
+                        FOREIGN KEY (target_category_id) REFERENCES categories (id)
+                    )
+                ''')
+            
+            if 'budget_adjustments' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS budget_adjustments (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        budget_id INTEGER NOT NULL,
+                        original_amount REAL NOT NULL,
+                        new_amount REAL NOT NULL,
+                        adjustment_amount REAL NOT NULL,
+                        reason TEXT NOT NULL,
+                        adjustment_type TEXT DEFAULT 'manual',
+                        adjustment_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (budget_id) REFERENCES budgets (id)
+                    )
+                ''')
+            
+            # 安全相关表
+            if 'key_recovery_questions' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS key_recovery_questions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL,
+                        question TEXT NOT NULL,
+                        answer_hash TEXT NOT NULL,
+                        question_order INTEGER DEFAULT 0,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        last_verified_at TIMESTAMP,
+                        FOREIGN KEY (user_id) REFERENCES users (id)
+                    )
+                ''')
+            
+            if 'recovery_codes' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS recovery_codes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL,
+                        code_hash TEXT NOT NULL,
+                        code_index INTEGER NOT NULL,
+                        is_used INTEGER DEFAULT 0,
+                        used_at TIMESTAMP,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (user_id) REFERENCES users (id)
+                    )
+                ''')
+            
+            if 'key_recovery_logs' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS key_recovery_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL,
+                        method TEXT DEFAULT 'security_question',
+                        success INTEGER DEFAULT 0,
+                        ip_address TEXT,
+                        device_info TEXT,
+                        attempt_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        notes TEXT,
+                        FOREIGN KEY (user_id) REFERENCES users (id)
+                    )
+                ''')
+            
+            if 'sync_conflicts' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS sync_conflicts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        conflict_type TEXT DEFAULT 'update_update',
+                        entity_type TEXT NOT NULL,
+                        local_entity_id INTEGER,
+                        cloud_entity_id TEXT,
+                        local_data TEXT,
+                        cloud_data TEXT,
+                        local_modified_at TIMESTAMP,
+                        cloud_modified_at TIMESTAMP,
+                        resolution TEXT,
+                        resolved_at TIMESTAMP,
+                        resolved_by INTEGER,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        notes TEXT,
+                        FOREIGN KEY (resolved_by) REFERENCES users (id)
+                    )
+                ''')
+            
+            if 'sync_logs' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS sync_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        sync_direction TEXT DEFAULT 'local_to_cloud',
+                        entity_type TEXT NOT NULL,
+                        entity_id INTEGER,
+                        operation TEXT NOT NULL,
+                        sync_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        success INTEGER DEFAULT 1,
+                        error_message TEXT,
+                        cloud_sync_id TEXT
+                    )
+                ''')
+            
+            # 异常检测相关表
+            if 'anomaly_detection_rules' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS anomaly_detection_rules (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL,
+                        rule_type TEXT NOT NULL,
+                        category_id INTEGER,
+                        account_id INTEGER,
+                        threshold_type TEXT DEFAULT 'static',
+                        static_threshold REAL,
+                        standard_deviations REAL DEFAULT 3.0,
+                        percentage_of_average REAL DEFAULT 3.0,
+                        time_window_days INTEGER DEFAULT 30,
+                        min_samples INTEGER DEFAULT 5,
+                        min_amount REAL DEFAULT 0.0,
+                        max_amount REAL,
+                        start_hour INTEGER,
+                        end_hour INTEGER,
+                        is_active INTEGER DEFAULT 1,
+                        priority INTEGER DEFAULT 1,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        description TEXT,
+                        FOREIGN KEY (category_id) REFERENCES categories (id),
+                        FOREIGN KEY (account_id) REFERENCES accounts (id)
+                    )
+                ''')
+            
+            if 'anomaly_incidents' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS anomaly_incidents (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        transaction_id INTEGER NOT NULL,
+                        rule_id INTEGER,
+                        anomaly_type TEXT NOT NULL,
+                        severity TEXT DEFAULT 'medium',
+                        confidence REAL DEFAULT 0.0,
+                        detected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        is_reviewed INTEGER DEFAULT 0,
+                        reviewed_by INTEGER,
+                        reviewed_at TIMESTAMP,
+                        is_false_positive INTEGER DEFAULT 0,
+                        notes TEXT,
+                        FOREIGN KEY (transaction_id) REFERENCES transactions (id),
+                        FOREIGN KEY (rule_id) REFERENCES anomaly_detection_rules (id),
+                        FOREIGN KEY (reviewed_by) REFERENCES users (id)
+                    )
+                ''')
+            
+            # 税务相关表
+            if 'tax_records' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS tax_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        transaction_id INTEGER,
+                        tax_category TEXT DEFAULT 'other',
+                        tax_amount REAL NOT NULL,
+                        tax_rate REAL DEFAULT 0.0,
+                        taxable_amount REAL NOT NULL,
+                        currency TEXT DEFAULT 'CNY',
+                        tax_date TIMESTAMP,
+                        filing_date TIMESTAMP,
+                        tax_authority TEXT,
+                        tax_reference TEXT,
+                        is_deductible INTEGER DEFAULT 0,
+                        deduction_category TEXT,
+                        status TEXT DEFAULT 'pending',
+                        notes TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (transaction_id) REFERENCES transactions (id)
+                    )
+                ''')
+            
+            # 差旅相关表
+            if 'trip_records' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS trip_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL,
+                        purpose TEXT,
+                        destination TEXT,
+                        status TEXT DEFAULT 'planning',
+                        start_date TIMESTAMP,
+                        end_date TIMESTAMP,
+                        budget_amount REAL DEFAULT 0.0,
+                        actual_amount REAL DEFAULT 0.0,
+                        currency TEXT DEFAULT 'CNY',
+                        advance_amount REAL DEFAULT 0.0,
+                        reimbursement_status TEXT DEFAULT 'pending',
+                        reimbursement_amount REAL DEFAULT 0.0,
+                        reimbursed_at TIMESTAMP,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        notes TEXT
+                    )
+                ''')
+            
+            if 'trip_expenses' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS trip_expenses (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        trip_id INTEGER NOT NULL,
+                        transaction_id INTEGER,
+                        expense_type TEXT NOT NULL,
+                        amount REAL NOT NULL,
+                        currency TEXT DEFAULT 'CNY',
+                        expense_date TIMESTAMP,
+                        description TEXT,
+                        merchant TEXT,
+                        location TEXT,
+                        is_reimbursable INTEGER DEFAULT 1,
+                        receipt_path TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (trip_id) REFERENCES trip_records (id),
+                        FOREIGN KEY (transaction_id) REFERENCES transactions (id)
+                    )
+                ''')
+            
+            # AA分摊相关表
+            if 'aa_splits' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS aa_splits (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL,
+                        total_amount REAL NOT NULL,
+                        currency TEXT DEFAULT 'CNY',
+                        split_type TEXT DEFAULT 'equal',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        settled_at TIMESTAMP,
+                        is_settled INTEGER DEFAULT 0,
+                        payer_id INTEGER,
+                        notes TEXT,
+                        FOREIGN KEY (payer_id) REFERENCES users (id)
+                    )
+                ''')
+            
+            if 'aa_split_participants' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS aa_split_participants (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        split_id INTEGER NOT NULL,
+                        user_id INTEGER,
+                        participant_name TEXT NOT NULL,
+                        amount REAL NOT NULL,
+                        percentage REAL DEFAULT 0.0,
+                        weight REAL DEFAULT 1.0,
+                        is_payer INTEGER DEFAULT 0,
+                        paid_amount REAL DEFAULT 0.0,
+                        owes_amount REAL DEFAULT 0.0,
+                        is_settled INTEGER DEFAULT 0,
+                        settled_at TIMESTAMP,
+                        notes TEXT,
+                        FOREIGN KEY (split_id) REFERENCES aa_splits (id),
+                        FOREIGN KEY (user_id) REFERENCES users (id)
+                    )
+                ''')
+            
+            # AI功能相关表
+            if 'consumption_predictions' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS consumption_predictions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        prediction_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        target_month INTEGER NOT NULL,
+                        target_year INTEGER NOT NULL,
+                        category_id INTEGER,
+                        predicted_amount REAL NOT NULL,
+                        lower_bound REAL NOT NULL,
+                        upper_bound REAL NOT NULL,
+                        confidence REAL DEFAULT 0.0,
+                        model_version TEXT DEFAULT '1.0',
+                        training_data_points INTEGER DEFAULT 0,
+                        historical_average REAL DEFAULT 0.0,
+                        historical_trend REAL DEFAULT 0.0,
+                        seasonal_factor REAL DEFAULT 1.0,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (category_id) REFERENCES categories (id)
+                    )
+                ''')
+            
+            if 'personalized_suggestions' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS personalized_suggestions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        suggestion_type TEXT NOT NULL,
+                        category_id INTEGER,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        priority INTEGER DEFAULT 1,
+                        confidence REAL DEFAULT 0.0,
+                        suggested_action TEXT,
+                        estimated_impact REAL DEFAULT 0.0,
+                        impact_unit TEXT DEFAULT 'CNY',
+                        is_read INTEGER DEFAULT 0,
+                        is_dismissed INTEGER DEFAULT 0,
+                        is_applied INTEGER DEFAULT 0,
+                        applied_at TIMESTAMP,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        valid_until TIMESTAMP,
+                        metadata TEXT,
+                        FOREIGN KEY (category_id) REFERENCES categories (id)
+                    )
+                ''')
+            
+            # 数据迁移相关表
+            if 'data_migration_logs' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS data_migration_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        migration_type TEXT NOT NULL,
+                        source_version TEXT,
+                        target_version TEXT,
+                        start_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        end_time TIMESTAMP,
+                        status TEXT DEFAULT 'running',
+                        records_processed INTEGER DEFAULT 0,
+                        records_total INTEGER DEFAULT 0,
+                        errors INTEGER DEFAULT 0,
+                        error_details TEXT,
+                        backup_path TEXT,
+                        rollback_available INTEGER DEFAULT 0,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        notes TEXT
+                    )
+                ''')
+            
+            # 用户偏好相关表
+            if 'user_preferences' in tables_to_create:
+                cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS user_preferences (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL,
+                        preference_key TEXT NOT NULL,
+                        preference_value TEXT NOT NULL,
+                        preference_type TEXT DEFAULT 'string',
+                        category TEXT DEFAULT 'general',
+                        description TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY (user_id) REFERENCES users (id),
+                        UNIQUE(user_id, preference_key)
+                    )
+                ''')
+            
+            conn.commit()
+        
+        conn.close()
     
     @contextmanager
     def get_connection(self):
