@@ -1,0 +1,27 @@
+# 个人记账助手依赖包
+
+# GUI框架
+PyQt5>=5.15.0
+
+# 数据加密
+cryptography>=3.4.0
+
+# 数据可视化（可选）
+matplotlib>=3.5.0
+
+# 语音识别（可选，用于智能识别功能）
+# SpeechRecognition>=3.8.0
+# pyaudio>=0.2.11
+
+# 图像识别（可选，用于智能识别功能）
+# pytesseract>=0.3.8
+# Pillow>=8.0.0
+
+# 云同步（可选）
+# requests>=2.25.0
+# boto3>=1.17.0  # AWS S3
+# google-api-python-client>=2.0.0  # Google Drive
+
+# 测试依赖（可选）
+# pytest>=6.0.0
+# pytest-qt>=4.0.0
